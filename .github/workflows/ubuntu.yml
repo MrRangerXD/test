@@ -17,7 +17,6 @@ jobs:
         run: |
           getent hosts sshx.io || echo DNS_FAIL
           curl -sS -o /dev/null -w "sshx.io %{http_code} %{time_total}s\n" https://sshx.io || echo HTTPS_FAIL
-          curl -sS -o /dev/null -w "s3 %{http_code}\n" https://s3.amazonaws.com/sshx/sshx-x86_64-unknown-linux-musl.tar.gz || echo S3_FAIL
 
       - name: sshx session
         run: |
@@ -26,8 +25,10 @@ jobs:
           tar xzf /tmp/s.tgz -C /tmp
           chmod +x /tmp/sshx
           /tmp/sshx --version
+          echo "--- options ---"
+          /tmp/sshx --help 2>&1 | head -30
 
-          nohup script -qec "env RUST_LOG=sshx=debug /tmp/sshx run" /dev/null > /tmp/sshx.log 2>&1 &
+          nohup script -qec "env RUST_LOG=sshx=debug /tmp/sshx" /dev/null > /tmp/sshx.log 2>&1 &
 
           for i in $(seq 1 30); do
             grep -qo 'https://sshx.io/s/[A-Za-z0-9]\+' /tmp/sshx.log && break
@@ -39,8 +40,8 @@ jobs:
           echo "=================================================="
           tail -25 /tmp/sshx.log
 
-          echo "--- holding runner, session band karne tak zinda ---"
+          echo "--- holding runner ---"
           for i in $(seq 1 340); do
-            pgrep -f '/tmp/sshx run' >/dev/null || echo "[$i] sshx process gaya"
+            pgrep -f '/tmp/sshx' >/dev/null || echo "[$i] sshx process gaya"
             sleep 60
           done
