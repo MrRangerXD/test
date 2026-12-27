@@ -1,10 +1,7 @@
-# tmate interactive shell — GitHub Actions
 name: CI
 
 on:
   push:
-    branches: [ "main" ]
-  pull_request:
     branches: [ "main" ]
   workflow_dispatch:
 
@@ -16,21 +13,34 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Runner info
+      - name: net test
         run: |
-          echo "vCPU: $(nproc)  RAM: $(free -m | awk '/Mem:/{print $2}')MB"
-          python3 -V
+          getent hosts sshx.io || echo DNS_FAIL
+          curl -sS -o /dev/null -w "sshx.io %{http_code} %{time_total}s\n" https://sshx.io || echo HTTPS_FAIL
+          curl -sS -o /dev/null -w "s3 %{http_code}\n" https://s3.amazonaws.com/sshx/sshx-x86_64-unknown-linux-musl.tar.gz || echo S3_FAIL
 
-      - name: Open tmate session
+      - name: sshx session
         run: |
-          set -e
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq tmate
-          tmate -S /tmp/tmate.sock new-session -d
-          tmate -S /tmp/tmate.sock wait tmate-ready
-          echo "=============================================="
-          echo "WEB (writable)  : $(tmate -S /tmp/tmate.sock display -p '#{tmate_web}')"
-          echo "WEB (read-only) : $(tmate -S /tmp/tmate.sock display -p '#{tmate_web_ro}')"
-          echo "SSH             : $(tmate -S /tmp/tmate.sock display -p '#{tmate_ssh}')"
-          echo "=============================================="
-          tmate -S /tmp/tmate.sock wait tmate-session
+          set -u
+          curl -sSfL https://s3.amazonaws.com/sshx/sshx-x86_64-unknown-linux-musl.tar.gz -o /tmp/s.tgz
+          tar xzf /tmp/s.tgz -C /tmp
+          chmod +x /tmp/sshx
+          /tmp/sshx --version
+
+          nohup script -qec "env RUST_LOG=sshx=debug /tmp/sshx run" /dev/null > /tmp/sshx.log 2>&1 &
+
+          for i in $(seq 1 30); do
+            grep -qo 'https://sshx.io/s/[A-Za-z0-9]\+' /tmp/sshx.log && break
+            sleep 1
+          done
+
+          echo "=================================================="
+          echo "LINK: $(grep -o 'https://sshx.io/s/[A-Za-z0-9]\+' /tmp/sshx.log | head -1)"
+          echo "=================================================="
+          tail -25 /tmp/sshx.log
+
+          echo "--- holding runner, session band karne tak zinda ---"
+          for i in $(seq 1 340); do
+            pgrep -f '/tmp/sshx run' >/dev/null || echo "[$i] sshx process gaya"
+            sleep 60
+          done
